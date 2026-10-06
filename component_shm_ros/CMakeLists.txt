@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.10)
 project(component_shm_ros)
 
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -19,10 +19,9 @@ target_include_directories(${PROJECT_NAME} PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
 )
-ament_target_dependencies(${PROJECT_NAME}
-  component_shm
-  rcl_interfaces
-  rclcpp
+target_link_libraries(${PROJECT_NAME} PUBLIC
+  component_shm::component_shm
+  rclcpp::rclcpp
 )
 
 install(
@@ -43,10 +42,6 @@ if(BUILD_TESTING)
 
   ament_add_gtest(test_ros_shm_view test/test_ros_shm_view.cpp)
   target_link_libraries(test_ros_shm_view ${PROJECT_NAME})
-  ament_target_dependencies(test_ros_shm_view
-    component_shm
-    rclcpp
-  )
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ros_logs")
   set_tests_properties(test_ros_shm_view PROPERTIES
     ENVIRONMENT
