@@ -26,6 +26,29 @@ bool SharedMemory::contains(const std::string & key) const
   return storage_.find(key) != storage_.end();
 }
 
+std::size_t SharedMemory::size() const
+{
+  std::shared_lock<std::shared_mutex> lock(mutex_);
+  return storage_.size();
+}
+
+bool SharedMemory::empty() const
+{
+  std::shared_lock<std::shared_mutex> lock(mutex_);
+  return storage_.empty();
+}
+
+std::vector<std::string> SharedMemory::keys() const
+{
+  std::shared_lock<std::shared_mutex> lock(mutex_);
+  std::vector<std::string> keys;
+  keys.reserve(storage_.size());
+  for (const auto & entry : storage_) {
+    keys.push_back(entry.first);
+  }
+  return keys;
+}
+
 void SharedMemory::remove(const std::string & key)
 {
   std::unique_lock<std::shared_mutex> lock(mutex_);

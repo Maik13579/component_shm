@@ -4,12 +4,14 @@
 #ifndef COMPONENT_SHM__SHM_VIEW_HPP_
 #define COMPONENT_SHM__SHM_VIEW_HPP_
 
+#include <cstddef>
 #include <memory>
 #include <shared_mutex>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "component_shm/shared_memory.hpp"
 
@@ -71,6 +73,15 @@ public:
 
   /// @brief Return true if any entry exists at the resolved key.
   bool contains(const std::string & key) const;
+
+  /// @brief Return the number of entries in the underlying registry.
+  std::size_t size() const;
+
+  /// @brief Return true if the underlying registry has no entries.
+  bool empty() const;
+
+  /// @brief Return a snapshot of all underlying registry keys in unspecified order.
+  std::vector<std::string> keys() const;
 
   /// @brief Return true if the resolved key exists and stores exactly type T.
   template<typename T>

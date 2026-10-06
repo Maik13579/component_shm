@@ -4,6 +4,7 @@
 #ifndef COMPONENT_SHM__SHARED_MEMORY_HPP_
 #define COMPONENT_SHM__SHARED_MEMORY_HPP_
 
+#include <cstddef>
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
@@ -14,6 +15,7 @@
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace component_shm
 {
@@ -88,6 +90,15 @@ public:
 
   /// @brief Return true if any entry exists at key.
   bool contains(const std::string & key) const;
+
+  /// @brief Return the number of entries in the registry.
+  std::size_t size() const;
+
+  /// @brief Return true if the registry has no entries.
+  bool empty() const;
+
+  /// @brief Return a snapshot of all keys in unspecified order.
+  std::vector<std::string> keys() const;
 
   /// @brief Return true if key exists and the stored type exactly matches T.
   template<typename T>

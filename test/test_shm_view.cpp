@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <stdexcept>
@@ -132,6 +133,24 @@ TEST_F(ShmViewTest, view_contains_uses_remapping)
   view_->addRemapping("local", "global");
 
   EXPECT_TRUE(view_->contains("local"));
+}
+
+TEST_F(ShmViewTest, view_registry_introspection_delegates_to_shared_memory)
+{
+  EXPECT_TRUE(view_->empty());
+  EXPECT_EQ(view_->size(), 0U);
+  EXPECT_TRUE(view_->keys().empty());
+
+  view_->addRemapping("local", "global");
+  view_->set<int>("local", 1);
+  shm_->set<int>("direct", 2);
+
+  EXPECT_FALSE(view_->empty());
+  EXPECT_EQ(view_->size(), 2U);
+
+  auto keys = view_->keys();
+  std::sort(keys.begin(), keys.end());
+  EXPECT_EQ(keys, (std::vector<std::string>{"direct", "global"}));
 }
 
 TEST_F(ShmViewTest, view_contains_typed_uses_remapping)

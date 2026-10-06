@@ -61,6 +61,21 @@ bool ShmView::contains(const std::string & key) const
   return shm_->contains(resolveKey(key));
 }
 
+std::size_t ShmView::size() const
+{
+  return shm_->size();
+}
+
+bool ShmView::empty() const
+{
+  return shm_->empty();
+}
+
+std::vector<std::string> ShmView::keys() const
+{
+  return shm_->keys();
+}
+
 void ShmView::remove(const std::string & key)
 {
   shm_->remove(resolveKey(key));

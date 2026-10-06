@@ -41,6 +41,9 @@ writes use `std::unique_lock<std::shared_mutex>`.
 - `tryGet<T>(key)` returns `nullptr` instead of throwing for missing keys or
   type mismatches.
 - `contains(key)` checks whether any value exists for the key.
+- `size()` returns the number of stored entries.
+- `empty()` checks whether the registry has no entries.
+- `keys()` returns a snapshot of all keys in unspecified order.
 - `containsTyped<T>(key)` checks whether the key exists with exactly type `T`.
 - `remove(key)` erases one key.
 - `clear()` erases all registry entries.
@@ -78,7 +81,9 @@ instance.
 
 `ShmView` exposes `set<T>()`, `setShared<T>()`, `get<T>()`, `tryGet<T>()`,
 `contains()`, `containsTyped<T>()`, and `remove()`. Each function resolves the
-local key first and then delegates to the underlying `SharedMemory`.
+local key first and then delegates to the underlying `SharedMemory`. It also
+exposes `size()`, `empty()`, and `keys()` for inspecting the full underlying
+registry. `keys()` returns stored registry keys, not local remapping aliases.
 `setRemappings()` replaces the full local remapping table, and
 `getRemappings()` returns a copy for logging, inspection, or reuse by external
 configuration loaders.

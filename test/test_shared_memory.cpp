@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <stdexcept>
@@ -74,6 +75,44 @@ TEST_F(SharedMemoryTest, contains_detects_key)
   shm_->set<int>("value", 1);
 
   EXPECT_TRUE(shm_->contains("value"));
+}
+
+TEST_F(SharedMemoryTest, size_and_empty_track_entries)
+{
+  EXPECT_TRUE(shm_->empty());
+  EXPECT_EQ(shm_->size(), 0U);
+
+  shm_->set<int>("first", 1);
+  shm_->set<int>("second", 2);
+
+  EXPECT_FALSE(shm_->empty());
+  EXPECT_EQ(shm_->size(), 2U);
+
+  shm_->set<int>("first", 3);
+  EXPECT_EQ(shm_->size(), 2U);
+
+  shm_->remove("first");
+  EXPECT_EQ(shm_->size(), 1U);
+
+  shm_->clear();
+  EXPECT_TRUE(shm_->empty());
+  EXPECT_EQ(shm_->size(), 0U);
+}
+
+TEST_F(SharedMemoryTest, keys_returns_independent_snapshot)
+{
+  shm_->set<int>("first", 1);
+  shm_->set<int>("second", 2);
+
+  auto keys = shm_->keys();
+  std::sort(keys.begin(), keys.end());
+
+  EXPECT_EQ(keys, (std::vector<std::string>{"first", "second"}));
+
+  shm_->clear();
+
+  EXPECT_EQ(keys, (std::vector<std::string>{"first", "second"}));
+  EXPECT_TRUE(shm_->keys().empty());
 }
 
 TEST_F(SharedMemoryTest, contains_typed_detects_correct_type)
