@@ -82,11 +82,11 @@ TEST_F(ShmViewTest, remove_remapping_restores_original_key)
   EXPECT_EQ(view_->resolveKey("key"), "key");
 }
 
-TEST_F(ShmViewTest, set_remappings_replaces_existing_remappings)
+TEST_F(ShmViewTest, replacing_remappings_removes_existing_remappings)
 {
   view_->addRemapping("old", "old/global");
 
-  view_->set_remappings(
+  view_->setRemappings(
     std::unordered_map<std::string, std::string>{
       {"input", "slam/global"},
       {"output", "perception/filtered"}});
@@ -97,31 +97,31 @@ TEST_F(ShmViewTest, set_remappings_replaces_existing_remappings)
   EXPECT_EQ(view_->resolveKey("output"), "perception/filtered");
 }
 
-TEST_F(ShmViewTest, get_remappings_returns_copy)
+TEST_F(ShmViewTest, getting_remappings_returns_copy)
 {
-  view_->set_remappings(
+  view_->setRemappings(
     std::unordered_map<std::string, std::string>{
       {"input", "slam/global"},
       {"output", "perception/filtered"}});
 
-  auto remappings = view_->get_remappings();
+  auto remappings = view_->getRemappings();
   remappings["input"] = "changed";
 
   EXPECT_EQ(remappings.size(), 2U);
   EXPECT_EQ(view_->resolveKey("input"), "slam/global");
-  EXPECT_EQ(view_->get_remappings().at("output"), "perception/filtered");
+  EXPECT_EQ(view_->getRemappings().at("output"), "perception/filtered");
 }
 
-TEST_F(ShmViewTest, set_remappings_empty_clears_existing_remappings)
+TEST_F(ShmViewTest, replacing_remappings_with_empty_map_clears_existing_remappings)
 {
-  view_->set_remappings(
+  view_->setRemappings(
     std::unordered_map<std::string, std::string>{
       {"input", "slam/global"},
       {"output", "perception/filtered"}});
 
-  view_->set_remappings({});
+  view_->setRemappings({});
 
-  EXPECT_TRUE(view_->get_remappings().empty());
+  EXPECT_TRUE(view_->getRemappings().empty());
   EXPECT_EQ(view_->resolveKey("input"), "input");
   EXPECT_EQ(view_->resolveKey("output"), "output");
 }
@@ -175,7 +175,7 @@ TEST_F(ShmViewTest, set_shared_uses_resolved_key)
   EXPECT_EQ(shm_->get<std::string>("global"), value);
 }
 
-TEST_F(ShmViewTest, get_remappings_is_safe_while_set_remappings_runs)
+TEST_F(ShmViewTest, getting_remappings_is_safe_while_replacing_remappings)
 {
   constexpr int iterations = 1000;
   constexpr int reader_count = 4;
@@ -183,7 +183,7 @@ TEST_F(ShmViewTest, get_remappings_is_safe_while_set_remappings_runs)
 
   std::thread writer([&]() {
     for (int i = 0; i < iterations; ++i) {
-      view_->set_remappings(
+      view_->setRemappings(
         std::unordered_map<std::string, std::string>{
           {"input", "global_" + std::to_string(i)},
           {"output", "filtered_" + std::to_string(i)}});
@@ -195,7 +195,7 @@ TEST_F(ShmViewTest, get_remappings_is_safe_while_set_remappings_runs)
   for (int i = 0; i < reader_count; ++i) {
     readers.emplace_back([&]() {
       for (int read = 0; read < iterations; ++read) {
-        const auto remappings = view_->get_remappings();
+        const auto remappings = view_->getRemappings();
         if (!remappings.empty() && remappings.size() != 2U) {
           valid_access.store(false);
         }
