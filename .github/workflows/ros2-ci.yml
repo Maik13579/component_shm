@@ -35,7 +35,7 @@ jobs:
           source /opt/ros/${{ matrix.rosdistro }}/setup.bash
           colcon build \
             --base-paths src \
-            --packages-select component_shm \
+            --packages-select component_shm component_shm_ros \
             --event-handlers console_direct+ \
             --cmake-args -DCMAKE_BUILD_TYPE=Release
 
@@ -45,6 +45,6 @@ jobs:
           source /opt/ros/${{ matrix.rosdistro }}/setup.bash
           colcon test \
             --base-paths src \
-            --packages-select component_shm \
+            --packages-select component_shm component_shm_ros \
             --event-handlers console_direct+
-          colcon test-result --test-result-base build/component_shm --verbose
+          colcon test-result --test-result-base build --verbose

@@ -16,6 +16,14 @@ ShmView::ShmView(std::shared_ptr<SharedMemory> shm)
   }
 }
 
+ShmView::ShmView(
+  std::shared_ptr<SharedMemory> shm,
+  std::unordered_map<std::string, std::string> remappings)
+: ShmView(std::move(shm))
+{
+  remappings_ = std::move(remappings);
+}
+
 void ShmView::addRemapping(const std::string & from, const std::string & to)
 {
   std::unique_lock<std::shared_mutex> lock(remapping_mutex_);

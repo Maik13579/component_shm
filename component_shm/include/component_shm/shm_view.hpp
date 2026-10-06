@@ -25,6 +25,11 @@ public:
   /// @brief Create a view over shm, defaulting to the process-global SharedMemory.
   explicit ShmView(std::shared_ptr<SharedMemory> shm = SharedMemory::instance());
 
+  /// @brief Create a view over shm with an initial set of remappings.
+  ShmView(
+    std::shared_ptr<SharedMemory> shm,
+    std::unordered_map<std::string, std::string> remappings);
+
   /// @brief Add or replace a remapping from a local key to a shared registry key.
   void addRemapping(const std::string & from, const std::string & to);
 

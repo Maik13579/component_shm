@@ -235,4 +235,26 @@ TEST(ShmViewConstructionTest, rejects_null_shared_memory)
   EXPECT_THROW(component_shm::ShmView{nullptr}, std::invalid_argument);
 }
 
+TEST(ShmViewConstructionTest, accepts_initial_remappings)
+{
+  auto shm = std::make_shared<component_shm::SharedMemory>();
+  component_shm::ShmView view{
+    shm,
+    std::unordered_map<std::string, std::string>{{"local", "global"}}};
+
+  EXPECT_EQ(view.resolveKey("local"), "global");
+  EXPECT_EQ(
+    view.getRemappings(),
+    (std::unordered_map<std::string, std::string>{{"local", "global"}}));
+}
+
+TEST(ShmViewConstructionTest, initial_remappings_reject_null_shared_memory)
+{
+  EXPECT_THROW(
+    (component_shm::ShmView{
+      nullptr,
+      std::unordered_map<std::string, std::string>{{"local", "global"}}}),
+    std::invalid_argument);
+}
+
 }  // namespace
