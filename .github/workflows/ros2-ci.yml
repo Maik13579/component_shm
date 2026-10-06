@@ -1,4 +1,4 @@
-name: Build and run ROS2 tests
+name: Build and run ROS 2 tests
 
 on:
   push:
@@ -9,26 +9,42 @@ on:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         rosdistro: [humble, jazzy, lyrical, rolling]
 
     runs-on: ubuntu-latest
 
-    continue-on-error: true
-
     container:
       image: ros:${{ matrix.rosdistro }}-ros-base
 
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
         with:
-          path: src/ros2_shm_sensor_transport
+          path: src/component_shm
 
       - name: Install dependencies
-        run: rosdep update --include-eol-distros && apt-get update && rosdep install --from-path . -i -y --rosdistro ${{ matrix.rosdistro }}
+        run: |
+          apt-get update
+          rosdep update
+          rosdep install --from-paths src --ignore-src -r -y --rosdistro ${{ matrix.rosdistro }}
 
-      - name: Build tests
-        run: . /opt/ros/${{ matrix.rosdistro }}/setup.sh && colcon build --event-handlers console_cohesion+
+      - name: Build
+        shell: bash
+        run: |
+          source /opt/ros/${{ matrix.rosdistro }}/setup.bash
+          colcon build \
+            --base-paths src \
+            --packages-select component_shm \
+            --event-handlers console_direct+ \
+            --cmake-args -DCMAKE_BUILD_TYPE=Release
 
-      - name: Run tests
-        run: . /opt/ros/${{ matrix.rosdistro }}/setup.sh && colcon test --event-handlers console_cohesion+ && colcon test-result
+      - name: Test
+        shell: bash
+        run: |
+          source /opt/ros/${{ matrix.rosdistro }}/setup.bash
+          colcon test \
+            --base-paths src \
+            --packages-select component_shm \
+            --event-handlers console_direct+
+          colcon test-result --test-result-base build/component_shm --verbose
