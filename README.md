@@ -1,12 +1,15 @@
 # component_shm
 
-This repository contains two ROS 2 packages for sharing typed data between
+This repository contains three ROS 2 packages for sharing typed data and signals between
 components in the same process:
 
 - [`component_shm`](component_shm/README.md) provides the ROS-independent,
   thread-safe registry and per-component remapping views.
 - [`component_shm_ros`](component_shm_ros/README.md) creates remapping views
   from explicitly declared ROS 2 parameters.
+- [`component_shm_signal`](component_shm_signal/README.md) provides typed,
+  synchronous C++ signals with scoped subscriptions. Signals can be stored in
+  the registry and triggered explicitly by applications.
 
 The registry is intentionally process-local. It does not provide
 inter-process shared memory, serialization, discovery, or transport.
@@ -15,11 +18,12 @@ inter-process shared memory, serialization, discovery, or transport.
 
 ```text
 component_shm/
-├── component_shm/      # Core registry and ShmView
-└── component_shm_ros/  # ROS parameter adapter
+├── component_shm/         # Core registry and ShmView
+├── component_shm_ros/     # ROS parameter adapter
+└── component_shm_signal/  # Typed synchronous signals
 ```
 
-Both packages support ROS 2 Humble and newer distributions listed in the CI
+All packages support ROS 2 Humble and newer distributions listed in the CI
 matrix.
 
 ## Quick example
