@@ -17,13 +17,22 @@
 #include <utility>
 #include <vector>
 
+#include "component_shm/wait.hpp"
+
 namespace component_shm
 {
 
 /// @brief Thread-safe, type-erased data registry for ROS 2 components in one process.
 class SharedMemory
 {
+  struct PendingWait;
+  using PendingWaitPtr = std::shared_ptr<PendingWait>;
+
 public:
+  SharedMemory() = default;
+  /// @brief Cancel outstanding requests without retaining the registry through wait handles.
+  ~SharedMemory();
+
   /// @brief Return the process-global shared registry instance.
   static std::shared_ptr<SharedMemory> instance();
 
@@ -33,12 +42,17 @@ public:
   {
     using StoredType = std::decay_t<T>;
 
-    std::unique_lock<std::shared_mutex> lock(mutex_);
-    storage_.insert_or_assign(
-      key,
-      Entry{
-        std::make_shared<StoredType>(std::move(value)),
-        std::type_index(typeid(StoredType))});
+    PendingWaitPtr pending;
+    {
+      std::unique_lock<std::shared_mutex> lock(mutex_);
+      storage_.insert_or_assign(
+        key,
+        Entry{
+          std::make_shared<StoredType>(std::move(value)),
+          std::type_index(typeid(StoredType))});
+      pending = takePendingWaitLocked(key);
+    }
+    completeWait(std::move(pending));
   }
 
   /// @brief Store a non-null shared object under key while preserving shared ownership.
@@ -51,10 +65,15 @@ public:
 
     using StoredType = std::remove_cv_t<T>;
 
-    std::unique_lock<std::shared_mutex> lock(mutex_);
-    storage_.insert_or_assign(
-      key,
-      Entry{std::static_pointer_cast<void>(value), std::type_index(typeid(StoredType))});
+    PendingWaitPtr pending;
+    {
+      std::unique_lock<std::shared_mutex> lock(mutex_);
+      storage_.insert_or_assign(
+        key,
+        Entry{std::static_pointer_cast<void>(value), std::type_index(typeid(StoredType))});
+      pending = takePendingWaitLocked(key);
+    }
+    completeWait(std::move(pending));
   }
 
   /// @brief Return an existing object or construct it once from forwarded arguments.
@@ -66,17 +85,23 @@ public:
   {
     using StoredType = std::remove_cv_t<T>;
 
-    std::unique_lock<std::shared_mutex> lock(mutex_);
-    const auto it = storage_.find(key);
-    if (it != storage_.end()) {
-      if (it->second.type != std::type_index(typeid(StoredType))) {
-        throw std::bad_cast();
+    PendingWaitPtr pending;
+    std::shared_ptr<StoredType> value;
+    {
+      std::unique_lock<std::shared_mutex> lock(mutex_);
+      const auto it = storage_.find(key);
+      if (it != storage_.end()) {
+        if (it->second.type != std::type_index(typeid(StoredType))) {
+          throw std::bad_cast();
+        }
+        return std::static_pointer_cast<T>(it->second.data);
       }
-      return std::static_pointer_cast<T>(it->second.data);
-    }
 
-    auto value = std::make_shared<StoredType>(std::forward<Args>(args)...);
-    storage_.emplace(key, Entry{value, std::type_index(typeid(StoredType))});
+      value = std::make_shared<StoredType>(std::forward<Args>(args)...);
+      storage_.emplace(key, Entry{value, std::type_index(typeid(StoredType))});
+      pending = takePendingWaitLocked(key);
+    }
+    completeWait(std::move(pending));
     return value;
   }
 
@@ -134,13 +159,49 @@ public:
     return it != storage_.end() && it->second.type == std::type_index(typeid(StoredType));
   }
 
-  /// @brief Remove key if it exists.
+  /// @brief Wait for an existing key or its next publication, without fetching its value.
+  /// Return false on timeout/cancellation. Timeouts do not cancel shared requests.
+  /// max() waits indefinitely; nonpositive durations only check readiness.
+  bool waitFor(
+    const std::string & key,
+    std::chrono::nanoseconds timeout = std::chrono::nanoseconds::max()) const;
+
+  /// @brief Return an already-ready future for an existing key, otherwise share a pending wait.
+  /// Call get() after readiness to distinguish success from cancellation. No type is checked.
+  WaitHandle waitForAsync(const std::string & key) const;
+
+  /// @brief Wait for the next successful publication after registration, even for an existing key.
+  /// Identical writes count; remove/clear and in-place mutations do not. Timeout rules match waitFor.
+  bool waitForChange(
+    const std::string & key,
+    std::chrono::nanoseconds timeout = std::chrono::nanoseconds::max()) const;
+
+  /// @brief Share a notification for the next successful write, regardless of current existence.
+  WaitHandle waitForChangeAsync(const std::string & key) const;
+
+  /// @brief Cancel a key's pending request for all its consumers, leaving stored data unchanged.
+  /// Return whether a request was detached. Later waits may register a new request.
+  bool cancelWaits(const std::string & key);
+
+  /// @brief Cancel all currently pending requests and return the number of affected keys.
+  std::size_t cancelAllWaits();
+
+  /// @brief Remove key if it exists, leaving pending waits unchanged.
   void remove(const std::string & key);
 
-  /// @brief Remove every entry from the registry.
+  /// @brief Remove every stored entry, leaving pending waits unchanged.
   void clear();
 
 private:
+  enum class WaitMode {Available, NextWrite};
+
+  WaitHandle registerWait(const std::string & key, WaitMode mode) const;
+  static bool waitUntilReady(const WaitHandle & handle, std::chrono::nanoseconds timeout);
+  // Caller holds mutex_. Detaching prevents a later completion from erasing a newer request.
+  PendingWaitPtr takePendingWaitLocked(const std::string & key);
+  // Promise completion always happens after releasing mutex_.
+  static void completeWait(PendingWaitPtr pending);
+
   /// @brief Type-erased storage plus runtime type metadata used for checked casts.
   struct Entry
   {
@@ -149,6 +210,8 @@ private:
   };
 
   std::unordered_map<std::string, Entry> storage_;
+  // Registration is logically read-only; handles contain neither payloads nor registry ownership.
+  mutable std::unordered_map<std::string, PendingWaitPtr> pending_;
   mutable std::shared_mutex mutex_;
 };
 

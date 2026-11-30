@@ -103,6 +103,28 @@ public:
     return shm_->containsTyped<T>(resolveKey(key));
   }
 
+  /// @brief Wait for availability at the key resolved when this call begins.
+  bool waitFor(
+    const std::string & key,
+    std::chrono::nanoseconds timeout = std::chrono::nanoseconds::max()) const;
+
+  /// @brief Register availability at the resolved key; later remapping changes do not move it.
+  WaitHandle waitForAsync(const std::string & key) const;
+
+  /// @brief Wait for the next publication at the resolved key, even if already present.
+  bool waitForChange(
+    const std::string & key,
+    std::chrono::nanoseconds timeout = std::chrono::nanoseconds::max()) const;
+
+  /// @brief Register a next-publication notification at the resolved key.
+  WaitHandle waitForChangeAsync(const std::string & key) const;
+
+  /// @brief Cancel the resolved key's pending request for every consumer of that key.
+  bool cancelWaits(const std::string & key);
+
+  /// @brief Cancel all pending requests in the shared registry, including other views' keys.
+  std::size_t cancelAllWaits();
+
   /// @brief Remove the entry at the resolved key if it exists.
   void remove(const std::string & key);
 

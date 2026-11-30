@@ -47,8 +47,19 @@ writes use `std::unique_lock<std::shared_mutex>`.
 - `empty()` checks whether the registry has no entries.
 - `keys()` returns a snapshot of all keys in unspecified order.
 - `containsTyped<T>(key)` checks whether the key exists with exactly type `T`.
-- `remove(key)` erases one key.
-- `clear()` erases all registry entries.
+- `waitFor(key, timeout)` returns whether availability was observed before timeout
+  or cancellation. The default timeout waits indefinitely.
+- `waitForAsync(key)` returns a shared notification future, ready immediately if
+  the key already exists.
+- `waitForChange(key, timeout)` waits for the next successful publication, even if
+  the key exists. Timeout and cancellation return `false`.
+- `waitForChangeAsync(key)` returns a shared notification for the next publication.
+- `cancelWaits(key)` cancels that key's pending request for all consumers and
+  returns whether one existed.
+- `cancelAllWaits()` cancels all pending requests and returns the number of
+  affected keys, rather than the number of consumers.
+- `remove(key)` erases one stored key without cancelling or completing waits.
+- `clear()` erases all stored entries without cancelling or completing waits.
 
 Stored values are type-erased internally. Public access remains typed, so a
 value stored as `int` must be retrieved as `int`.
@@ -77,6 +88,61 @@ callers for the same missing key construct one instance and receive pointers to
 that same object. Constructors must not reenter the same registry. The returned
 pointer keeps the object alive even if its entry is later removed or replaced;
 a subsequent call after removal can create a new instance.
+
+## Waiting for keys
+
+Waiting observes registry publications without retrieving or retaining the data.
+The methods have no type parameter; use `get<T>()` separately when data is needed.
+
+```cpp
+using namespace std::chrono_literals;
+
+if (view.waitFor("input", 2s)) {
+  auto input = view.get<std::vector<double>>("input");
+}
+
+auto changed = view.waitForChangeAsync("input");
+// The application continues while another thread publishes the next value.
+if (changed->wait_for(2s) == std::future_status::ready) {
+  changed->get();  // Successful notification, or throws component_shm::WaitCancelled.
+}
+```
+
+`WaitHandle` is `std::shared_ptr<const std::shared_future<void>>`. Pending
+availability and next-publication waits for the same key share that handle.
+Availability returns an already-ready handle when the key exists; it does not
+join a pending change wait in that case. A completed request is removed from the
+pending map, and later change waits register a new request.
+
+Every successful `set()` or `setShared()` counts as a publication, including an
+identical value or pointer. `getOrCreate()` publishes only when it inserts a new
+entry. Failed writes, in-place mutations through retrieved pointers, `remove()`,
+and `clear()` do not complete waits. An availability notification records that
+an entry existed; it does not reserve it. A later `get<T>()` can observe a
+replacement, a type mismatch, or a missing key.
+
+Blocking waits wrap the same asynchronous mechanism and occupy the calling
+thread. The producer must be able to make progress independently. Their timeout
+is `std::chrono::nanoseconds`, accepting integral durations such as seconds and
+milliseconds. The default `nanoseconds::max()` waits indefinitely; zero or
+negative durations perform a nonblocking readiness check. A timeout affects only
+that caller. The shared request remains pending and can be reused until a write,
+explicit cancellation, or registry destruction settles it.
+
+Cancellation completes the future with `WaitCancelled`. Its `wait()` or
+`wait_for()` then observes readiness; call `get()` to distinguish cancellation
+from successful publication. Blocking `waitFor()` and `waitForChange()` return
+`false` for timeout or `WaitCancelled`. Unexpected errors propagate. Cancellation
+leaves stored objects unchanged and permits new waits to register immediately.
+Destroying the registry cancels outstanding requests; future handles do not keep
+the registry alive. Keep the registry alive while calling its methods, including
+blocking waits.
+
+There is one pending request per distinct missing or watched key. Pending
+requests do not appear in `size()`, `keys()`, or `contains()`. Requests for keys
+that never arrive remain until explicit cancellation or destruction. The registry
+uses no polling, worker threads, or application callbacks for notifications.
+Promise completion happens after releasing the registry lock.
 
 ## ShmView remapping
 
@@ -116,9 +182,12 @@ Remappings are local to the view. Different components can resolve the same
 local key to different global keys while sharing the same `SharedMemory`
 instance.
 
-`ShmView` exposes `set<T>()`, `setShared<T>()`, `getOrCreate<T>()`, `get<T>()`,
-`tryGet<T>()`, `contains()`, `containsTyped<T>()`, and `remove()`. Each function resolves the
-local key first and then delegates to the underlying `SharedMemory`. It also
+`ShmView` exposes the typed registry operations and all six waiting and
+cancellation methods. Each function resolves the local key once, then delegates
+to the underlying `SharedMemory`. Later remapping changes do not move a registered
+wait to another key. `cancelWaits(key)` uses the mapping at cancellation time.
+`cancelAllWaits()` affects all pending requests in the shared registry, including
+keys used by other views. The view also
 exposes `size()`, `empty()`, and `keys()` for inspecting the full underlying
 registry. `keys()` returns stored registry keys, not local remapping aliases.
 `setRemappings()` replaces the full local remapping table, and
@@ -130,7 +199,10 @@ configuration loaders.
 `SharedMemory` uses a `std::shared_mutex` around the global registry. Read-only
 operations use shared locks so multiple readers can run concurrently. Modifying
 operations use exclusive locks so `set()`, `setShared()`, `getOrCreate()`,
-`remove()`, and `clear()` cannot race each other.
+`remove()`, and `clear()` cannot race each other. Wait registration uses the same
+lock as publication, preventing missed notifications between lookup and
+registration. Cancellation detaches requests under that lock and completes them
+after unlocking.
 
 `ShmView` has its own `std::shared_mutex` for remappings. It resolves the local
 key, releases the remapping lock, and then calls `SharedMemory`, which manages

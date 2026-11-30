@@ -89,4 +89,34 @@ void ShmView::remove(const std::string & key)
   shm_->remove(resolveKey(key));
 }
 
+bool ShmView::waitFor(const std::string & key, std::chrono::nanoseconds timeout) const
+{
+  return shm_->waitFor(resolveKey(key), timeout);
+}
+
+WaitHandle ShmView::waitForAsync(const std::string & key) const
+{
+  return shm_->waitForAsync(resolveKey(key));
+}
+
+bool ShmView::waitForChange(const std::string & key, std::chrono::nanoseconds timeout) const
+{
+  return shm_->waitForChange(resolveKey(key), timeout);
+}
+
+WaitHandle ShmView::waitForChangeAsync(const std::string & key) const
+{
+  return shm_->waitForChangeAsync(resolveKey(key));
+}
+
+bool ShmView::cancelWaits(const std::string & key)
+{
+  return shm_->cancelWaits(resolveKey(key));
+}
+
+std::size_t ShmView::cancelAllWaits()
+{
+  return shm_->cancelAllWaits();
+}
+
 }  // namespace component_shm
