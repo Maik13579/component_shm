@@ -36,6 +36,8 @@ writes use `std::unique_lock<std::shared_mutex>`.
 - `SharedMemory::instance()` returns the process-local registry.
 - `set<T>(key, value)` stores a value with type metadata.
 - `setShared<T>(key, value)` stores an existing non-null `std::shared_ptr<T>`.
+- `getOrCreate<T>(key, constructor_args...)` atomically returns an existing object
+  or constructs and stores one, returning `std::shared_ptr<T>`.
 - `get<T>(key)` returns `std::shared_ptr<T>` and throws when the key is missing
   or the stored type does not match.
 - `tryGet<T>(key)` returns `nullptr` instead of throwing for missing keys or
@@ -50,6 +52,31 @@ writes use `std::unique_lock<std::shared_mutex>`.
 
 Stored values are type-erased internally. Public access remains typed, so a
 value stored as `int` must be retrieved as `int`.
+
+## Atomic initialization
+
+Use `getOrCreate<T>()` when multiple components may initialize the same shared
+object, regardless of startup order:
+
+```cpp
+auto shm = component_shm::SharedMemory::instance();
+auto first = shm->getOrCreate<std::vector<double>>("buffer", 1024, 0.0);
+auto second = shm->getOrCreate<std::vector<double>>("buffer", 2048, 1.0);
+// first == second; the original vector still has 1024 elements initialized to 0.0.
+```
+
+A missing entry is constructed directly from perfectly forwarded arguments, so
+non-copyable and non-movable objects are supported. Existing matching objects are
+returned without reconstruction or consuming constructor arguments. A different
+stored type throws `std::bad_cast` without replacement. Constructor failures
+leave the key absent so another call can retry. Top-level cv qualifiers are
+handled like `get<T>()`.
+
+The lookup, construction, and insertion share one exclusive lock. Concurrent
+callers for the same missing key construct one instance and receive pointers to
+that same object. Constructors must not reenter the same registry. The returned
+pointer keeps the object alive even if its entry is later removed or replaced;
+a subsequent call after removal can create a new instance.
 
 ## ShmView remapping
 
@@ -89,8 +116,8 @@ Remappings are local to the view. Different components can resolve the same
 local key to different global keys while sharing the same `SharedMemory`
 instance.
 
-`ShmView` exposes `set<T>()`, `setShared<T>()`, `get<T>()`, `tryGet<T>()`,
-`contains()`, `containsTyped<T>()`, and `remove()`. Each function resolves the
+`ShmView` exposes `set<T>()`, `setShared<T>()`, `getOrCreate<T>()`, `get<T>()`,
+`tryGet<T>()`, `contains()`, `containsTyped<T>()`, and `remove()`. Each function resolves the
 local key first and then delegates to the underlying `SharedMemory`. It also
 exposes `size()`, `empty()`, and `keys()` for inspecting the full underlying
 registry. `keys()` returns stored registry keys, not local remapping aliases.
@@ -102,8 +129,8 @@ configuration loaders.
 
 `SharedMemory` uses a `std::shared_mutex` around the global registry. Read-only
 operations use shared locks so multiple readers can run concurrently. Modifying
-operations use exclusive locks so `set()`, `setShared()`, `remove()`, and
-`clear()` cannot race each other.
+operations use exclusive locks so `set()`, `setShared()`, `getOrCreate()`,
+`remove()`, and `clear()` cannot race each other.
 
 `ShmView` has its own `std::shared_mutex` for remappings. It resolves the local
 key, releases the remapping lock, and then calls `SharedMemory`, which manages

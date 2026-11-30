@@ -57,6 +57,29 @@ public:
       Entry{std::static_pointer_cast<void>(value), std::type_index(typeid(StoredType))});
   }
 
+  /// @brief Return an existing object or construct it once from forwarded arguments.
+  /// A different stored type throws std::bad_cast without replacing the entry.
+  /// Construction holds the registry lock; constructors must not reenter this registry.
+  /// Constructor or insertion failures leave a missing key absent.
+  template<typename T, typename ... Args>
+  std::shared_ptr<T> getOrCreate(const std::string & key, Args && ... args)
+  {
+    using StoredType = std::remove_cv_t<T>;
+
+    std::unique_lock<std::shared_mutex> lock(mutex_);
+    const auto it = storage_.find(key);
+    if (it != storage_.end()) {
+      if (it->second.type != std::type_index(typeid(StoredType))) {
+        throw std::bad_cast();
+      }
+      return std::static_pointer_cast<T>(it->second.data);
+    }
+
+    auto value = std::make_shared<StoredType>(std::forward<Args>(args)...);
+    storage_.emplace(key, Entry{value, std::type_index(typeid(StoredType))});
+    return value;
+  }
+
   /// @brief Get the value stored under key, throwing for missing keys or type mismatches.
   template<typename T>
   std::shared_ptr<T> get(const std::string & key) const

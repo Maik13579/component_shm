@@ -48,8 +48,8 @@ auto registry = std::make_shared<component_shm::SharedMemory>();
 component_shm::ShmView producer{registry, {{"ready", "camera/ready"}}};
 component_shm::ShmView consumer{registry, {{"updates", "camera/ready"}}};
 
-producer.setShared("ready", std::make_shared<UpdateSignal>());
-auto signal = consumer.get<UpdateSignal>("updates");
+// The consumer may start before the producer creates the signal.
+auto signal = consumer.getOrCreate<UpdateSignal>("updates");
 auto subscription = signal->subscribe(
   [&consumer](const std::string & key, int generation) {
     auto current = consumer.get<int>(key);
@@ -58,13 +58,20 @@ auto subscription = signal->subscribe(
   });
 
 producer.set<int>("frame", 42);
-producer.get<UpdateSignal>("ready")->trigger("frame", 42);
+auto producer_signal = producer.getOrCreate<UpdateSignal>("ready");
+producer_signal->trigger("frame", 42);
 ```
 
-Both sides must use the same `Signal<Args...>` type. Use `setShared()` to store
-the signal itself; `get<UpdateSignal>()` returns a shared pointer to that object.
-Registry writes do not trigger signals automatically. Registry remapping selects
-the signal object; it does not transform arguments passed to `trigger()`.
+Both sides use the same `Signal<Args...>` type and resolve their local keys to
+the same registry key. `getOrCreate<UpdateSignal>()` constructs the signal once
+and returns that same object to concurrent callers, whichever component starts
+first. Existing entries of another type throw `std::bad_cast`. A signal emitted
+before a consumer subscribes is still missed; initialization does not replay
+notifications.
+
+`setShared()` can also register an existing signal object, and
+`get<UpdateSignal>()` retrieves it. Registry writes do not trigger signals
+automatically. Registry remapping selects the signal object; it does not transform arguments passed to `trigger()`.
 Keep a stored signal stable: replacing its registry entry leaves existing
 consumers subscribed to the original signal. Removing the entry does not
 invalidate a signal still owned through shared pointers.

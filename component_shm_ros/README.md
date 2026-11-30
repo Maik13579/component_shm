@@ -3,7 +3,10 @@
 `component_shm_ros` creates a `component_shm::ShmView` from fixed local keys
 and ROS 2 string parameters. It is a startup configuration adapter: the
 returned view owns the selected shared registry, while the ROS parameter
-interface is not retained.
+interface is not retained. All view operations, including `getOrCreate<T>()`,
+use the configured registry keys. See the
+[core API](../component_shm/README.md#atomic-initialization)
+for atomic initialization shared by producers and consumers.
 
 ## Declaring remapping parameters
 

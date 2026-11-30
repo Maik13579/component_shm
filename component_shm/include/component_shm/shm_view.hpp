@@ -62,6 +62,14 @@ public:
     shm_->setShared<T>(resolveKey(key), std::move(value));
   }
 
+  /// @brief Return or construct an object atomically at the resolved registry key.
+  /// Arguments are forwarded only when construction is needed; type mismatches throw.
+  template<typename T, typename ... Args>
+  std::shared_ptr<T> getOrCreate(const std::string & key, Args && ... args)
+  {
+    return shm_->getOrCreate<T>(resolveKey(key), std::forward<Args>(args)...);
+  }
+
   /// @brief Get a value from the resolved key.
   template<typename T>
   std::shared_ptr<T> get(const std::string & key) const

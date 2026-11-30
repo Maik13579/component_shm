@@ -29,7 +29,7 @@ if(BUILD_TESTING)
     target_link_libraries(test_${test_name} ${PROJECT_NAME})
   endforeach()
 
-  ament_add_gtest(test_shm_signal test/test_shm_signal.cpp)
+  ament_add_gtest(test_shm_signal test/test_shm_signal.cpp TIMEOUT 30)
   target_link_libraries(test_shm_signal ${PROJECT_NAME} component_shm::component_shm)
 
   # Check that invalid fan-out argument types fail for the intended reason.

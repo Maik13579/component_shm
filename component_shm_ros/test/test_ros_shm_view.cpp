@@ -217,4 +217,23 @@ TEST_F(RosShmViewTest, rejects_invalid_factory_inputs)
   EXPECT_FALSE(node->has_parameter("component_shm.duplicate"));
 }
 
+TEST_F(RosShmViewTest, get_or_create_uses_parameter_resolved_keys)
+{
+  rclcpp::NodeOptions node_options;
+  node_options.parameter_overrides(
+    {rclcpp::Parameter{"component_shm.local", "shared/value"}});
+  const auto node = makeNode(node_options);
+  auto registry = std::make_shared<component_shm::SharedMemory>();
+  component_shm_ros::RosShmViewOptions options;
+  options.shm = registry;
+  auto view = component_shm_ros::createRosShmView(
+    node->get_node_parameters_interface(), {"local"}, options);
+
+  auto first = view.getOrCreate<std::string>("local", "created");
+  EXPECT_EQ(first, registry->get<std::string>("shared/value"));
+  EXPECT_EQ(first, view.getOrCreate<std::string>("local", "ignored"));
+  EXPECT_EQ(*first, "created");
+  EXPECT_FALSE(registry->contains("local"));
+}
+
 }  // namespace

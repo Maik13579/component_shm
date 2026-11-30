@@ -37,6 +37,9 @@ if(BUILD_TESTING)
   ament_add_gtest(test_shared_memory test/test_shared_memory.cpp)
   target_link_libraries(test_shared_memory ${PROJECT_NAME})
 
+  ament_add_gtest(test_get_or_create test/test_get_or_create.cpp TIMEOUT 30)
+  target_link_libraries(test_get_or_create ${PROJECT_NAME})
+
   ament_add_gtest(test_shm_view test/test_shm_view.cpp)
   target_link_libraries(test_shm_view ${PROJECT_NAME})
 endif()
